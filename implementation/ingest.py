@@ -4,9 +4,9 @@ import glob
 from pathlib import Path
 from langchain_community.document_loaders import DirectoryLoader, TextLoader
 from langchain_core.documents import Document
-from langchain_text_splitters import CharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_chroma import Chroma
-from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_openai import OpenAIEmbeddings
 
 from dotenv import load_dotenv
 
@@ -15,12 +15,13 @@ MODEL = "gpt-4.1-nano"
 DB_NAME = str(Path(__file__).parent.parent / "vector_db")
 KNOWLEDGE_BASE = str(Path(__file__).parent.parent / "knowledge-base")
 
-embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
-
 load_dotenv(override=True)
+
+embeddings = OpenAIEmbeddings(model="text-embedding-3-large")
 
 
 def fetch_documents():
+    print("Fetching documents from knowledge base...")
     folders = glob.glob(str(Path(KNOWLEDGE_BASE) / "*"))
     documents = []
     for folder in folders:
@@ -108,59 +109,35 @@ def parse_markdown_structure(text: str):
 
     return output
 
-def split_documents(documents: list[Document]):
-    split_docs = []
+def create_chunks(documents: list[Document]):
+    print("Creating chunks from documents...")
+    chunks: list[Document] = []
     for doc in documents:
         parsed = parse_markdown_structure(doc.page_content)
         for section in parsed:
             content = section["content"]
             file_name = Path(doc.metadata["source"]).stem
 
-            split_docs.append(Document(
-                page_content=f"Entity: {file_name}\nSection: {section.get('title')}\n" + (f"Subsection: {section.get('subsectionTitle')}\n" if section.get('subsectionTitle') else "") + (f"Item: {section.get('itemTitle')}\n" if section.get('itemTitle') else "") + f"\n{content}",
-                metadata={
-                    "entity": file_name,
-                    "source": doc.metadata["source"],
-                    "doc_type": doc.metadata["doc_type"],
-                    "sectionTitle": section.get("title"),
-                    "subsectionTitle": section.get("subsectionTitle"),
-                    "itemTitle": section.get("itemTitle")
-                }
-            ))
-            # if len(content) <= 1000:
-            #     split_docs.append(Document(
-            #         page_content=content,
-            #         metadata={
-            #             "source": doc.metadata["source"],
-            #             "doc_type": doc.metadata["doc_type"],
-            #             "sectionTitle": section.get("title"),
-            #             "subsectionTitle": section.get("subsectionTitle"),
-            #             "itemTitle": section.get("itemTitle")
-            #         }
-            #     ))
-            # else:
-            #     text_splitter = CharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
-            #     chunks = text_splitter.split_text(content)
-            #     for i, chunk in enumerate(chunks):
-            #         split_docs.append(Document(
-            #             page_content=chunk,
-            #             metadata={
-            #                 "source": doc.metadata["source"],
-            #                 "doc_type": doc.metadata["doc_type"],
-            #                 "sectionTitle": section.get("title"),
-            #                 "subsectionTitle": section.get("subsectionTitle"),
-            #                 "itemTitle": f"{section.get('itemTitle', '')} - Part {i+1}"
-            #             }
-            #         ))
-    return split_docs
+            text_splitter = RecursiveCharacterTextSplitter(chunk_size=600, chunk_overlap=100)
+            split_chunks = text_splitter.split_text(content)
+            for i, chunk in enumerate(split_chunks):
+                chunks.append(Document(
+                    page_content=f"Entity: {file_name}\nSection: {section.get('title')}\n" + (f"Subsection: {section.get('subsectionTitle')}\n" if section.get('subsectionTitle') else "") + (f"Item: {section.get('itemTitle')} - Part {i+1}\n" if section.get('itemTitle') else "") + f"\n{chunk}",
+                    metadata={
+                        "entity": file_name,
+                        "source": doc.metadata["source"],
+                        "doc_type": doc.metadata["doc_type"],
+                        "sectionTitle": section.get("title"),
+                        "subsectionTitle": section.get("subsectionTitle"),
+                        "itemTitle": f"{section.get('itemTitle', '')} - Part {i+1}"
+                    }
+                ))
 
-def create_chunks(documents):
-    text_splitter = CharacterTextSplitter(chunk_size=600, chunk_overlap=100)
-    chunks = text_splitter.split_documents(documents)
     return chunks
 
 
 def create_embeddings(chunks):
+    print("Creating embeddings and storing in vector database...")
     if os.path.exists(DB_NAME):
         Chroma(persist_directory=DB_NAME, embedding_function=embeddings).delete_collection()
 
@@ -179,8 +156,7 @@ def create_embeddings(chunks):
 
 if __name__ == "__main__":
     documents = fetch_documents()
-    split_docs = split_documents(documents)
-    chunks = create_chunks(split_docs)
-    print(chunks[70])
-    # create_embeddings(chunks)
-    # print("Ingestion complete")
+    chunks = create_chunks(documents)
+    print(f"Created {len(chunks):,} chunks from {len(documents):,} documents")
+    create_embeddings(chunks)
+    print("Ingestion complete")
