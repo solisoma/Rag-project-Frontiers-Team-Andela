@@ -10,10 +10,10 @@ The data in knowledge-base is an extended version of the knowledge base from wee
 
 In the root directory:
 
-[lab.ipynb](lab.ipynb) is a walk-through notebook  
-`cd implementation` and then `uv run ingest.py` to ingest data  
-From project root, `uv run app.py` to run the Q&A Chatbot  
-From project root, `uv run evaluator.py` to run the evaluation  
+[lab.ipynb](lab.ipynb) is a walk-through notebook
+`cd implementation` and then `uv run ingest.py` to ingest data
+From project root, `uv run app.py` to run the Q&A Chatbot
+From project root, `uv run evaluator.py` to run the evaluation
 
 In the implementation directory:
 
@@ -27,8 +27,18 @@ Private code that runs the evaluation on test data. Don't change this!
 
 ## Your mission
 
-1. Work through the lab to understand the current state and ingest data  
-2. Reimplement `ingest.py` and `answer.py` with your ideas  
-3. Beat Solisoma and beat the other teams!  
+1. Work through the lab to understand the current state and ingest data
+2. Reimplement `ingest.py` and `answer.py` with your ideas
+3. Beat Solisoma and beat the other teams!
 
 Good luck!
+
+## Initial Test Results
+
+Mean Reciprocal Rank (MRR): 0.7236
+Normalized DCG (nDCG): 0.7390
+Keyword Coverage: 80.5%
+
+Accuracy: 4.13/5
+Completeness: 3.43/5
+Relevance: 4.78/5
