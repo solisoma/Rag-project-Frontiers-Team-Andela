@@ -75,7 +75,7 @@ def answer_question(question: str, history: list[dict] = []) -> tuple[str, list[
     """
     docs = fetch_context(question)
     context = "\n\n".join(doc.page_content for doc in docs)
-    system_prompt = SYSTEM_PROMPT.format(context=context)
+    system_prompt = SYSTEM_PROMPT.format(context=context[:5000])
     messages = [SystemMessage(content=system_prompt)]
     messages.extend(convert_to_messages(history))
     messages.append(HumanMessage(content=question))
