@@ -17,7 +17,8 @@ def format_context(context):
 def chat(history):
     last_message = history[-1]["content"]
     prior = history[:-1]
-    answer, context = answer_question(last_message, prior)
+    question = last_message[0]['text']
+    answer, context = answer_question(question, prior)
     history.append({"role": "assistant", "content": answer})
     return history, format_context(context)
 
