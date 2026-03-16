@@ -2,20 +2,33 @@ import os
 import glob
 from pathlib import Path
 from langchain_community.document_loaders import DirectoryLoader, TextLoader
-from langchain_text_splitters import CharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter, MarkdownHeaderTextSplitter
 from langchain_chroma import Chroma
 from langchain_huggingface import HuggingFaceEmbeddings
 
 from dotenv import load_dotenv
+
+load_dotenv(override=True)
 
 MODEL = "gpt-4.1-nano"
 
 DB_NAME = str(Path(__file__).parent.parent / "vector_db")
 KNOWLEDGE_BASE = str(Path(__file__).parent.parent / "knowledge-base")
 
-embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+embeddings = HuggingFaceEmbeddings(model_name="BAAI/bge-base-en-v1.5")
 
-load_dotenv(override=True)
+HEADERS_TO_SPLIT_ON = [
+    ("#", "header_1"),
+    ("##", "header_2"),
+    ("###", "header_3"),
+]
+
+md_splitter = MarkdownHeaderTextSplitter(
+    headers_to_split_on=HEADERS_TO_SPLIT_ON,
+    strip_headers=False,
+)
+
+text_splitter = RecursiveCharacterTextSplitter(chunk_size=600, chunk_overlap=100)
 
 
 def fetch_documents():
@@ -29,14 +42,22 @@ def fetch_documents():
         folder_docs = loader.load()
         for doc in folder_docs:
             doc.metadata["doc_type"] = doc_type
+            entity_name = Path(doc.metadata["source"]).stem
+            doc.metadata["entity_name"] = entity_name
+            doc.page_content = f"[{doc_type}: {entity_name}]\n{doc.page_content}"
             documents.append(doc)
     return documents
 
 
 def create_chunks(documents):
-    text_splitter = CharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
-    chunks = text_splitter.split_documents(documents)
-    return chunks
+    all_chunks = []
+    for doc in documents:
+        md_chunks = md_splitter.split_text(doc.page_content)
+        for chunk in md_chunks:
+            chunk.metadata.update(doc.metadata)
+        sub_chunks = text_splitter.split_documents(md_chunks)
+        all_chunks.extend(sub_chunks)
+    return all_chunks
 
 
 def create_embeddings(chunks):
