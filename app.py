@@ -16,6 +16,11 @@ def format_context(context):
 
 def chat(history):
     last_message = history[-1]["content"]
+    # Ensure last_message is a string
+    if isinstance(last_message, list):
+        last_message = " ".join(str(x) for x in last_message)
+    else:
+        last_message = str(last_message)
     prior = history[:-1]
     answer, context = answer_question(last_message, prior)
     history.append({"role": "assistant", "content": answer})
