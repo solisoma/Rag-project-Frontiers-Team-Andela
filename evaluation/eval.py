@@ -1,5 +1,6 @@
 import sys
 import math
+import os
 from pydantic import BaseModel, Field
 from litellm import completion
 from dotenv import load_dotenv
@@ -9,6 +10,9 @@ from implementation.answer import answer_question, fetch_context
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 load_dotenv(override=True)
+
+api_key = os.getenv('OPENROUTER_API_KEY')
+base_url = os.getenv('OPENROUTER_BASE_URL')
 
 MODEL = "gpt-4.1-nano"
 db_name = "vector_db"
@@ -160,7 +164,7 @@ Provide detailed feedback and scores from 1 (very poor) to 5 (ideal) for each di
     ]
 
     # Call LLM judge with structured outputs (async)
-    judge_response = completion(model=MODEL, messages=judge_messages, response_format=AnswerEval)
+    judge_response = completion(model=MODEL, messages=judge_messages, response_format=AnswerEval, base_url=base_url, api_key=api_key)
 
     answer_eval = AnswerEval.model_validate_json(judge_response.choices[0].message.content)
 

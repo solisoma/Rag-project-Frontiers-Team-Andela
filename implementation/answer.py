@@ -4,17 +4,23 @@ from langchain_chroma import Chroma
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_core.messages import SystemMessage, HumanMessage, convert_to_messages
 from langchain_core.documents import Document
+from langchain_openrouter import ChatOpenRouter
+from openai import OpenAI
+import getpass
+import os
+
 
 from dotenv import load_dotenv
 
 
 load_dotenv(override=True)
 
-MODEL = "gpt-4.1-nano"
+# MODEL = "gpt-4.1-nano"
+MODEL = "gpt-4o-mini"
 DB_NAME = str(Path(__file__).parent.parent / "vector_db")
 
 embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
-RETRIEVAL_K = 3
+RETRIEVAL_K = 10
 
 SYSTEM_PROMPT = """
 You are a knowledgeable, friendly assistant representing the company Insurellm.
@@ -26,10 +32,19 @@ Context:
 {context}
 """
 
+# if not os.getenv("OPENROUTER_API_KEY"):
+#     os.environ["OPENROUTER_API_KEY"] = getpass.getpass("Enter your OpenRouter API key: ")
+
+api_key = os.getenv('OPENROUTER_API_KEY')
+base_url = os.getenv('OPENROUTER_BASE_URL')
+
 vectorstore = Chroma(persist_directory=DB_NAME, embedding_function=embeddings)
 retriever = vectorstore.as_retriever()
-llm = ChatOpenAI(temperature=0, model_name=MODEL)
+llm = ChatOpenRouter(
+    model_name=MODEL, api_key=api_key, base_url=base_url, temperature=0)
 
+
+# print(f"API_KEY {api_key} BASE {base_url}")
 
 def fetch_context(question: str) -> list[Document]:
     """
@@ -37,12 +52,22 @@ def fetch_context(question: str) -> list[Document]:
     """
     return retriever.invoke(question, k=RETRIEVAL_K)
 
+def history_with_question(question: str, history: list[dict] = []) -> str:
+    """
+    Combine all the user's messages into a single string.
+    """
+    prior = "\n".join(m["content"] for m in history if m["role"] == "user")
+    return prior + "\n" + question
+
 
 def answer_question(question: str, history: list[dict] = []) -> tuple[str, list[Document]]:
     """
     Answer the given question with RAG; return the answer and the context documents.
     """
-    docs = fetch_context(question)
+
+    add_history_to_question = history_with_question(question, history)
+    # docs = fetch_context(question)
+    docs = fetch_context(add_history_to_question)
     context = "\n\n".join(doc.page_content for doc in docs)
     system_prompt = SYSTEM_PROMPT.format(context=context)
     messages = [SystemMessage(content=system_prompt)]
